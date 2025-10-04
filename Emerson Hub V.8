@@ -1,0 +1,191 @@
+local player = game.Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+local humanoid = char:WaitForChild("Humanoid")
+local rootPart = char:WaitForChild("HumanoidRootPart")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local savedPos = nil
+local multiJumpEnabled = false
+local jumps = 0
+local maxJumps = 3
+local speedBoostEnabled = false
+local noclipEnabled = false
+
+local ScreenGui = Instance.new("ScreenGui", game.CoreGui)
+local Frame = Instance.new("Frame", ScreenGui)
+local UICorner = Instance.new("UICorner", Frame)
+
+-- Panel más pequeño
+Frame.Size = UDim2.new(0, 260, 0, 230)
+Frame.Position = UDim2.new(0.35, 0, 0.3, 0)
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+UICorner.CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextButton", Frame)
+Title.Size = UDim2.new(1, 0, 0, 35)
+Title.Text = "⚙️ Emerson Hub — v1.1"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextScaled = true
+Title.BackgroundTransparency = 1
+Title.Font = Enum.Font.GothamBold
+
+-- Minimizar / restaurar
+local minimized = false
+Title.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    if minimized then
+        Frame:TweenSize(UDim2.new(0, 60, 0, 35), "Out", "Quad", 0.3, true)
+        for _, child in pairs(Frame:GetChildren()) do
+            if child:IsA("TextButton") and child ~= Title then
+                child.Visible = false
+            end
+        end
+    else
+        Frame:TweenSize(UDim2.new(0, 260, 0, 230), "Out", "Quad", 0.3, true)
+        for _, child in pairs(Frame:GetChildren()) do
+            if child:IsA("TextButton") and child ~= Title then
+                child.Visible = true
+            end
+        end
+    end
+end)
+
+-- Drag system
+local dragging, dragStart, startPos
+local function update(input)
+    local delta = input.Position - dragStart
+    Frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
+                               startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+
+Title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = Frame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        update(input)
+    end
+end)
+
+-- Mensajes de confirmación
+local function ShowMessage(text)
+    local msg = Instance.new("TextLabel", ScreenGui)
+    msg.Size = UDim2.new(0, 200, 0, 40)
+    msg.Position = UDim2.new(0.5, -100, 0.8, 0)
+    msg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    msg.TextColor3 = Color3.fromRGB(255, 255, 255)
+    msg.TextScaled = true
+    msg.Font = Enum.Font.GothamBold
+    msg.Text = text
+    msg.BackgroundTransparency = 0.3
+    local corner = Instance.new("UICorner", msg)
+    corner.CornerRadius = UDim.new(0, 10)
+
+    game:GetService("TweenService"):Create(msg, TweenInfo.new(0.5), {BackgroundTransparency = 0.5, TextTransparency = 0.3}):Play()
+    task.delay(2, function()
+        msg:Destroy()
+    end)
+end
+
+local function CreateButton(text, posY, callback)
+    local Btn = Instance.new("TextButton", Frame)
+    Btn.Size = UDim2.new(1, -20, 0, 35)
+    Btn.Position = UDim2.new(0, 10, 0, posY)
+    Btn.Text = text
+    Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Btn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    Btn.Font = Enum.Font.GothamBold
+    Btn.TextScaled = true
+    local corner = Instance.new("UICorner", Btn)
+    corner.CornerRadius = UDim.new(0, 8)
+    Btn.MouseButton1Click:Connect(callback)
+    return Btn
+end
+
+-- Opciones
+CreateButton("Guardar TP 1", 45, function()
+    savedPos = rootPart.CFrame
+    ShowMessage("📍 TP 1 guardado")
+end)
+
+CreateButton("Ir a TP 1", 85, function()
+    if savedPos then
+        rootPart.CFrame = savedPos
+        ShowMessage("✅ Teletransportado a TP 1")
+    else
+        ShowMessage("⚠️ No hay TP guardado")
+    end
+end)
+
+CreateButton("Multi Jump", 125, function()
+    multiJumpEnabled = not multiJumpEnabled
+    if multiJumpEnabled then
+        ShowMessage("🟢 Multi Jump activado")
+    else
+        ShowMessage("🔴 Multi Jump desactivado")
+    end
+end)
+
+CreateButton("Speed Boost", 165, function()
+    speedBoostEnabled = not speedBoostEnabled
+    if speedBoostEnabled then
+        humanoid.WalkSpeed = 48
+        ShowMessage("🟢 Speed Boost activado")
+    else
+        humanoid.WalkSpeed = 16
+        ShowMessage("🔴 Speed Boost desactivado")
+    end
+end)
+
+CreateButton("Noclip", 205, function()
+    noclipEnabled = not noclipEnabled
+    if noclipEnabled then
+        ShowMessage("🟢 Noclip activado")
+    else
+        ShowMessage("🔴 Noclip desactivado")
+    end
+end)
+
+-- Funcionalidad Multi Jump
+UIS.JumpRequest:Connect(function()
+    if multiJumpEnabled then
+        if humanoid.FloorMaterial == Enum.Material.Air and jumps < maxJumps then
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+            jumps = jumps + 1
+        end
+    end
+end)
+
+humanoid.StateChanged:Connect(function(_, new)
+    if new == Enum.HumanoidStateType.Landed then
+        jumps = 0
+    end
+end)
+
+-- Funcionalidad Noclip
+RunService.Stepped:Connect(function()
+    if noclipEnabled then
+        for _, part in pairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide == true then
+                part.CanCollide = false
+            end
+        end
+    else
+        for _, part in pairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide == false then
+                part.CanCollide = true
+            end
+        end
+    end
+end)
